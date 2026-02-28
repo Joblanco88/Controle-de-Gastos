@@ -1,0 +1,156 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           Int          @id @default(autoincrement())
+  name         String
+  email        String       @unique
+  passwordHash String       @map("password_hash")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  accounts     Account[]
+  creditCards  CreditCard[]
+  categories   Category[]
+  bankConnections BankConnection[]
+  financialProfile FinancialProfile?
+
+  @@map("users")
+}
+
+model BankConnection {
+  id             Int       @id @default(autoincrement())
+  userId         Int       @map("user_id")
+  provider       String    // e.g., 'pluggy', 'mock'
+  externalId     String    // Connection ID from the provider
+  institutionName String   @map("institution_name")
+  imageUrl       String?   @map("image_url")
+  status         String    // 'active', 'error', 'syncing'
+  lastSyncAt     DateTime? @map("last_sync_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accounts       Account[]
+
+  @@map("bank_connections")
+}
+
+model Account {
+  id             Int           @id @default(autoincrement())
+  userId         Int           @map("user_id")
+  bankConnectionId Int?      @map("bank_connection_id")
+  externalId     String?       @map("external_id")
+  name           String
+  type           String        // checking, investment, cash, savings
+  currentBalance Decimal       @default(0.00) @map("current_balance")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bankConnection BankConnection? @relation(fields: [bankConnectionId], references: [id])
+  transactions   Transaction[]
+  creditCards    CreditCard[]
+
+  @@map("accounts")
+}
+
+model CreditCard {
+  id           Int       @id @default(autoincrement())
+  userId       Int       @map("user_id")
+  accountId    Int?      @map("account_id")
+  name         String
+  closingDay   Int       @map("closing_day")
+  dueDay       Int       @map("due_day")
+  limitAmount  Decimal   @default(0.00) @map("limit_amount")
+  availableLimit Decimal @default(0.00) @map("available_limit")
+  usedLimit    Decimal   @default(0.00) @map("used_limit")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account      Account?  @relation(fields: [accountId], references: [id])
+  invoices     Invoice[]
+
+  @@map("credit_cards")
+}
+
+model Category {
+  id               Int               @id @default(autoincrement())
+  userId           Int               @map("user_id")
+  name             String
+  type             String            // income, expense
+  color            String?
+  icon             String?
+  createdAt        DateTime          @default(now()) @map("created_at")
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions     Transaction[]
+  cardTransactions CardTransaction[]
+
+  @@map("categories")
+}
+
+model Invoice {
+  id           Int      @id @default(autoincrement())
+  creditCardId Int      @map("credit_card_id")
+  month        Int
+  year         Int
+  status       String   @default("open") // open, closed, paid
+  totalAmount  Decimal  @default(0.00) @map("total_amount")
+  dueDate      DateTime? @map("due_date")
+  createdAt    DateTime @default(now()) @map("created_at")
+  creditCard   CreditCard @relation(fields: [creditCardId], references: [id], onDelete: Cascade)
+  transactions CardTransaction[]
+
+  @@unique([creditCardId, month, year])
+  @@map("invoices")
+}
+
+model Transaction {
+  id          Int       @id @default(autoincrement())
+  accountId   Int       @map("account_id")
+  categoryId  Int?      @map("category_id")
+  description String
+  amount      Decimal
+  date        DateTime
+  type        String    // income, expense, transfer
+  status      String    @default("completed") // pending, completed
+  externalId  String?   @map("external_id")
+  installmentNumber Int? @map("installment_number")
+  totalInstallments Int? @map("total_installments")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  account     Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  category    Category? @relation(fields: [categoryId], references: [id])
+
+  @@index([date])
+  @@index([accountId])
+  @@map("transactions")
+}
+
+model CardTransaction {
+  id                Int      @id @default(autoincrement())
+  invoiceId         Int      @map("invoice_id")
+  categoryId        Int?     @map("category_id")
+  description       String
+  amount            Decimal
+  purchaseDate      DateTime @map("purchase_date")
+  installmentNumber Int      @default(1) @map("installment_number")
+  totalInstallments Int      @default(1) @map("total_installments")
+  createdAt         DateTime @default(now()) @map("created_at")
+  invoice           Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  category          Category? @relation(fields: [categoryId], references: [id])
+
+  @@map("card_transactions")
+}
+
+model FinancialProfile {
+  id             Int       @id @default(autoincrement())
+  userId         Int       @unique @map("user_id")
+  monthlyIncome  Decimal   @default(0.00) @map("monthly_income")
+  fixedExpenses  Decimal   @default(0.00) @map("fixed_expenses")
+  has13thSalary  Boolean   @default(true) @map("has_13th_salary")
+  vacationMonth  Int?      @map("vacation_month") // 1-12
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("financial_profiles")
+}
